@@ -1,0 +1,14 @@
+.stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px; text-align: left; font: inherit; color: inherit; }
+.stat-link { cursor: pointer; transition: background 0.15s; }
+.stat-link:hover { background: var(--surface-2); }
+.stat-ic { font-size: 20px; color: var(--text-2); margin-bottom: 6px; }
+.stat-val { font-size: 26px; font-weight: 600; line-height: 1.2; }
+.stat-label { font-size: 13px; color: var(--text-2); }
+.stat-ok .stat-ic { color: var(--success); }
+.stat-warn { background: #faeeda; border-color: #f0cf94; }
+.stat-warn .stat-ic, .stat-warn .stat-val { color: #7a4a05; }
+.stat-bad { background: var(--danger-bg); border-color: var(--danger-border); }
+.stat-bad .stat-ic, .stat-bad .stat-val { color: var(--danger); }
+.dash-cols { display: flex; flex-direction: column; gap: 20px; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }

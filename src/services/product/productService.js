@@ -1,0 +1,169 @@
+import { db, FieldValue, FieldPath } from '../../config/firebase.js';
+import { destroyImage, destroyFolder } from '../../config/cloudinary.js';
+import { HttpError } from '../../utils/validators.js';
+import { allocate } from './counters.js';
+import { formatSku, normalizeVariants } from './sku.js';
+import { ean13 } from './barcode.js';
+import { makeSlug } from './slug.js';
+import { validateProduct, cleanBuy, ID_RE } from './productValidator.js';
+import { productIndex, buildIndexItem } from './productIndex.js';
+import { buyMeta } from './buyPriceMeta.js';
+
+/*
+  products/{id}            : পুরো product (buy price নেই)
+  admin_meta/product_index : list এর জন্য সারসংক্ষেপ (১ read)
+  admin_meta/buy_prices    : buy price (শুধু admin পড়ে ও লেখে)
+*/
+const products = () => db.collection('products');
+const ts = () => FieldValue.serverTimestamp();
+const NOT_FOUND = 'Product পাওয়া যায়নি';
+
+const publicIds = (p) =>
+  [...(p.images || []), ...(p.colors || []).flatMap((c) => c.images || [])].map((i) => i.publicId);
+
+const touched = () => { productIndex.invalidate(); buyMeta.invalidate(); };
+
+export async function listIndex() {
+  const d = await productIndex.read();
+  return { items: Object.entries(d.items).map(([id, v]) => ({ id, ...v })), updatedAt: d.updatedAt };
+}
+
+export const newId = () => products().doc().id;
+
+export async function getProduct(id) {
+  const snap = await products().doc(id).get();
+  if (!snap.exists) throw new HttpError(404, NOT_FOUND);
+  const d = snap.data();
+  return { id: snap.id, ...d, createdAt: d.createdAt?.toMillis?.() ?? null, updatedAt: d.updatedAt?.toMillis?.() ?? null };
+}
+
+export async function createProduct(body, user) {
+  const id = String(body.id || '');
+  if (!ID_RE.test(id)) throw new HttpError(400, 'product id ঠিক নয়');
+  const ref = products().doc(id);
+  if ((await ref.get()).exists) throw new HttpError(409, 'এই product আগেই সেভ হয়েছে');
+
+  const clean = await validateProduct(body, id);
+  const buy = user.role === 'admin' ? cleanBuy(body.buy, clean.variants.map((v) => v.id)) : null;
+
+  const { skuStart, barcodeStart } = await allocate(1, 1 + clean.variants.length);
+  const sku = formatSku(skuStart);
+  let bc = barcodeStart;
+  const nextBarcode = () => ean13(bc++);
+  const barcode = nextBarcode();
+  const variants = normalizeVariants(clean.variants, [], sku, nextBarcode);
+  const slug = await makeSlug(clean.name, sku);
+
+  const doc = { ...clean, variants, sku, barcode, slug, createdAt: ts(), updatedAt: ts() };
+
+  await Promise.all([productIndex.ensure(), buyMeta.ensure()]);
+  const batch = db.batch();
+  batch.create(ref, doc);
+  productIndex.batchSet(batch, id, buildIndexItem(doc));
+  if (buy && (buy.b !== null || Object.keys(buy.v).length)) buyMeta.batchSet(batch, id, buy);
+  await batch.commit();
+  touched();
+  return id;
+}
+
+export async function updateProduct(id, body, user) {
+  const ref = products().doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpError(404, NOT_FOUND);
+  const old = snap.data();
+
+  const clean = await validateProduct(body, id);
+  const variantIds = clean.variants.map((v) => v.id);
+  const buy = user.role === 'admin' ? cleanBuy(body.buy, variantIds) : null;
+
+  const known = new Set(old.variants.map((v) => v.id));
+  const newCount = clean.variants.filter((v) => !known.has(v.id)).length;
+  let nextBarcode = () => { throw new Error('barcode বরাদ্দ হয়নি'); };
+  if (newCount) {
+    let bc = (await allocate(0, newCount)).barcodeStart;
+    nextBarcode = () => ean13(bc++);
+  }
+  const variants = normalizeVariants(clean.variants, old.variants, old.sku, nextBarcode);
+  const fields = { ...clean, variants, updatedAt: ts() };
+
+  await Promise.all([productIndex.ensure(), buyMeta.ensure()]);
+  const batch = db.batch();
+  batch.update(ref, fields); // sku, barcode, slug, createdAt অপরিবর্তিত থাকে
+  productIndex.batchSet(batch, id, buildIndexItem({ ...old, ...fields }));
+
+  if (buy) {
+    if (buy.b !== null || Object.keys(buy.v).length) buyMeta.batchSet(batch, id, buy);
+    else buyMeta.batchRemove(batch, id);
+  } else if (user.role !== 'admin') {
+    // staff কিছু দেখে না, তবু মুছে যাওয়া variant এর buy price ঝরে পড়ে
+    const cur = await buyMeta.item(id);
+    if (cur?.v) {
+      const keep = Object.fromEntries(Object.entries(cur.v).filter(([k]) => variantIds.includes(k)));
+      if (Object.keys(keep).length !== Object.keys(cur.v).length) buyMeta.batchSet(batch, id, { ...cur, v: keep });
+    }
+  }
+  await batch.commit();
+  touched();
+
+  const keep = new Set(publicIds(fields));
+  publicIds(old).filter((p) => !keep.has(p)).forEach(destroyImage);
+}
+
+export async function deleteProduct(id) {
+  const ref = products().doc(id);
+  if (!(await ref.get()).exists) throw new HttpError(404, NOT_FOUND);
+  await Promise.all([productIndex.ensure(), buyMeta.ensure()]);
+  const batch = db.batch();
+  batch.delete(ref);
+  productIndex.batchRemove(batch, id);
+  buyMeta.batchRemove(batch, id);
+  await batch.commit();
+  touched();
+  destroyFolder(`nishat/products/${id}`);
+}
+
+export async function bulkStatus(ids, status) {
+  if (!['active', 'hidden'].includes(status)) throw new HttpError(400, 'Status ঠিক নয়');
+  const list = (Array.isArray(ids) ? ids : []).map(String).filter((i) => ID_RE.test(i));
+  const idx = await productIndex.read();
+  const valid = [...new Set(list)].filter((i) => idx.items[i]).slice(0, 200);
+  if (!valid.length) throw new HttpError(400, 'কোনো product বাছা হয়নি');
+
+  const batch = db.batch();
+  valid.forEach((id) => batch.update(products().doc(id), { status, updatedAt: ts() }));
+  await batch.commit();
+  const pairs = valid.flatMap((id) => [new FieldPath('items', id, 'status'), status]);
+  await productIndex.ref.update('updatedAt', Date.now(), ...pairs);
+  touched();
+  return valid.length;
+}
+
+// শুধু স্টক বদলানোর দ্রুত পথ। transaction এ product ও index একসাথে বদলায়, তাই একসাথে দুজন বদলালেও মিলে থাকে।
+export async function updateStock(id, input) {
+  const entries = Object.entries(input && typeof input === 'object' ? input : {});
+  if (!entries.length) throw new HttpError(400, 'কোনো পরিবর্তন নেই');
+  for (const [k, v] of entries) {
+    if (!/^v[a-z0-9]{5,12}$/.test(k) || !Number.isInteger(Number(v)) || Number(v) < 0 || Number(v) > 100000) {
+      throw new HttpError(400, 'স্টকের মান ঠিক নয়');
+    }
+  }
+  const map = new Map(entries.map(([k, v]) => [k, Number(v)]));
+  await productIndex.ensure();
+  const ref = products().doc(id);
+  const item = await db.runTransaction(async (t) => {
+    const snap = await t.get(ref);
+    if (!snap.exists) throw new HttpError(404, NOT_FOUND);
+    const d = snap.data();
+    for (const k of map.keys()) {
+      if (!d.variants.some((v) => v.id === k)) throw new HttpError(400, 'variant পাওয়া যায়নি');
+    }
+    const variants = d.variants.map((v) => (map.has(v.id) ? { ...v, stock: map.get(v.id) } : v));
+    const totalStock = variants.reduce((n, v) => n + v.stock, 0);
+    t.update(ref, { variants, totalStock, updatedAt: ts() });
+    const next = buildIndexItem({ ...d, variants, totalStock });
+    t.update(productIndex.ref, new FieldPath('items', id), next, 'updatedAt', Date.now());
+    return next;
+  });
+  productIndex.invalidate();
+  return { id, ...item };
+}

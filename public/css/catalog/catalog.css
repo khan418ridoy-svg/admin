@@ -1,0 +1,4 @@
+.cat-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.cat-card { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.cat-head { display: flex; align-items: center; gap: 8px; }
+.cat-head .icon-btn { width: 34px; height: 34px; font-size: 18px; }

@@ -1,0 +1,87 @@
+/* বাটন */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--h); padding: 0 16px; border-radius: var(--radius);
+  font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid transparent;
+  white-space: nowrap; transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+.btn i { font-size: 18px; }
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn.block { width: 100%; }
+.btn.icon-only { width: var(--h); padding: 0; }
+.btn-primary { background: var(--primary); color: var(--on-primary); }
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.btn-secondary { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
+.btn-secondary:hover:not(:disabled) { background: var(--bg); }
+.btn-accent { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-text); }
+.btn-danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+.btn-danger-solid { background: var(--danger); color: #fff; }
+.btn-ghost { background: transparent; color: var(--text-2); }
+.btn-ghost:hover:not(:disabled) { background: var(--bg); }
+.btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+
+.icon-btn {
+  width: 38px; height: 38px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius); border: 0; background: transparent; color: var(--text-2); font-size: 20px; cursor: pointer;
+}
+.icon-btn:hover { background: var(--bg); }
+.icon-btn.danger { color: var(--danger); }
+.icon-btn.danger:hover { background: var(--danger-bg); }
+
+/* ব্যাজ ও thumbnail */
+.badge { font-size: 11px; padding: 2px 9px; border-radius: 999px; flex: none; }
+.badge-ok { background: var(--success-bg); color: var(--success); }
+.badge-off { background: var(--bg); color: var(--text-2); border: 1px solid var(--border); }
+.thumb { width: 44px; height: 44px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; overflow: hidden; flex: none; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+/* তালিকা */
+.list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 10px; padding: 12px; cursor: pointer; transition: background 0.15s; }
+.row + .row { border-top: 1px solid var(--border); }
+.row:hover { background: var(--surface-2); }
+.row-main { flex: 1; min-width: 0; }
+.row-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { font-size: 12px; color: var(--muted); }
+.row-actions { display: flex; }
+.row-chev { color: var(--muted); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+
+/* modal */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
+.modal { width: 100%; max-height: 92vh; background: var(--surface); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; animation: sheet 0.22s ease; }
+@keyframes sheet { from { transform: translateY(24px); opacity: 0; } }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px 18px; }
+.modal-body { padding: 4px 18px 12px; overflow-y: auto; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
+
+/* chip (subcategory) */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); font-size: 13px; overflow: hidden; }
+.chip-name { border: 0; background: none; padding: 6px 12px; font: inherit; color: var(--text); cursor: pointer; }
+.chip-x { border: 0; background: none; padding: 6px 10px 6px 0; color: var(--muted); cursor: pointer; display: flex; font-size: 14px; }
+.chip-x:hover { color: var(--danger); }
+.chip-off .chip-name { color: var(--muted); text-decoration: line-through; }
+.chip-add { border-style: dashed; color: var(--text-2); padding: 6px 12px; gap: 4px; cursor: pointer; background: transparent; font-family: inherit; }
+.chip-add:hover { background: var(--bg); }
+
+/* toast */
+.toast-box { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: var(--radius); background: var(--primary); color: var(--on-primary); font-size: 14px; max-width: 460px; transition: opacity 0.3s, transform 0.3s; }
+.toast-error { background: var(--danger); }
+.toast-success { background: #2f5a0e; }
+.toast.out { opacity: 0; transform: translateY(8px); }
+
+/* ---------- ডাটা টেবিল (মোবাইলে কার্ড সারি) ---------- */
+.dt { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.dt-head { display: none; }
+.dt-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; transition: background 0.15s; }
+.dt-row + .dt-row { border-top: 1px solid var(--border); }
+.dt-row:hover { background: var(--surface-2); }
+.dt-cell { min-width: 0; }
+.dt-cell.main { flex: 1; }
+.dt .desk { display: none; }
+.dt-check input { width: 18px; height: 18px; }
+input[type='search'] { appearance: none; }

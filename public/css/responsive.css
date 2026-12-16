@@ -1,0 +1,44 @@
+/* ট্যাবলেট ও ল্যাপটপ: sidebar স্থায়ী, মোবাইলের hamburger লুকায় */
+@media (min-width: 900px) {
+  .sidebar { transform: none; box-shadow: none; width: var(--sidebar-w); }
+  .overlay { display: none; }
+  .main-wrap { margin-left: var(--sidebar-w); }
+  .menu-btn { display: none; }
+  .topbar { display: none; }
+  .content { padding: 28px 28px 60px; }
+  .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modal-overlay { align-items: center; }
+  .modal { width: 480px; border-radius: 16px; max-height: 88vh; }
+  .toast-box { left: auto; right: 20px; align-items: flex-end; }
+}
+
+@media (min-width: 1280px) {
+  .cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ---------- Product পেজ: ল্যাপটপে ২ কলাম, টেবিল ---------- */
+@media (min-width: 900px) {
+  .dt-head, .dt-row { display: grid; grid-template-columns: var(--cols); gap: 14px; align-items: center; }
+  .dt-head { padding: 10px 14px; font-size: 12px; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--border); font-weight: 500; }
+  .dt-row { padding: 10px 14px; }
+  .dt-cell.main { flex: none; }
+  .dt .desk { display: block; }
+  .dt .m-only { display: none; }
+  .gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1000px) {
+  .pf-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .pf-col { display: flex; flex-direction: column; gap: 16px; }
+  .pf-card { order: 0; }
+}
+
+/* ---------- Dashboard ---------- */
+@media (min-width: 900px) {
+  .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+}
+@media (min-width: 1280px) {
+  .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
