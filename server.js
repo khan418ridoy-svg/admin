@@ -9,7 +9,7 @@ import { requireAuth } from './src/middleware/auth.js';
 import catalogRoutes from './src/routes/collection/catalog.js';
 import uploadRoutes from './src/routes/product/upload.js';
 import productRoutes from './src/routes/product/products.js';
-import ordersRoutes from './src/routes/orders.js';
+import ordersRoutes from './src/routes/order/orders.js';
 
 import { LOW_STOCK } from './src/services/product/productIndex.js';
 
