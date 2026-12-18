@@ -1,3 +1,4 @@
+
 // মূল ফাইল: CSS, auth, router, পেজ সব এখান থেকে include হয়
 import { initAuth, onAuth, logout } from './js/core/auth.js';
 import { api } from './js/core/api.js';
@@ -6,10 +7,13 @@ import { cacheClearAll } from './js/core/cache.js';
 import { startRouter } from './js/core/router.js';
 import { buildShell } from './js/components/sidebar.js';
 import { renderLogin } from './login.js';
+
 import { registerCatalogRoutes } from './pages/catalog/index.js';
 import { registerProductRoutes } from './pages/product/index.js';
 import { registerDashboardRoutes } from './pages/dashboard/index.js';
 import { registerStockRoutes } from './pages/stock/index.js';
+import { registerOrdersRoutes } from './pages/orders/index.js';
+
 import { resetCatalog } from './pages/catalog/store.js';
 import { resetProductStores } from './pages/product/store.js';
 
@@ -24,24 +28,35 @@ const STYLES = [
   '/css/product/product.css',
   '/css/dashboard/dashboard.css',
   '/css/stock/stock.css',
-  '/css/responsive.css', // সবার শেষে, যাতে breakpoint গুলো জেতে
+  '/css/responsive.css',
 ];
 
-const loadCss = (href) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+const loadCss = (href) =>
+  document.head.append(
+    Object.assign(document.createElement('link'), {
+      rel: 'stylesheet',
+      href,
+    })
+  );
 
 async function boot() {
   STYLES.forEach(loadCss);
+
   const app = document.getElementById('app');
+
   try {
     await initAuth();
   } catch {
-    app.textContent = 'সার্ভারের কনফিগারেশনে সমস্যা আছে (Firebase config)।';
+    app.textContent =
+      'সার্ভারের কনফিগারেশনে সমস্যা আছে (Firebase config)।';
     return;
   }
+
   registerCatalogRoutes();
   registerProductRoutes();
   registerDashboardRoutes();
   registerStockRoutes();
+  registerOrdersRoutes();
 
   onAuth(async (user) => {
     if (!user) {
@@ -52,6 +67,7 @@ async function boot() {
       renderLogin(app);
       return;
     }
+
     try {
       state.user = await api('/me');
     } catch (e) {
@@ -59,6 +75,7 @@ async function boot() {
       await logout();
       return;
     }
+
     startRouter(buildShell(app, state.user));
   });
 }
