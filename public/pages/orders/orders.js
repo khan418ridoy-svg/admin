@@ -1,6 +1,7 @@
 
 import { h, setChildren, icon } from '../../js/core/dom.js';
 import { api } from '../../js/core/api.js';
+import { state } from '../../js/core/state.js';
 import { toast } from '../../js/core/toast.js';
 import { dataTable } from '../../js/components/table.js';
 import { openModal } from '../../js/components/modal.js';
@@ -31,31 +32,70 @@ const SOURCE_LABELS = {
   pos: 'POS',
 };
 
+// ৩০ মিনিটের in-memory cache.
+// Firestore-এ cache সংরক্ষণ করা হয় না।
+const ORDERS_CACHE_TTL = 30 * 60 * 1000;
+const ordersCache = new Map();
+
+function getCacheKey() {
+  const uid = state.user?.uid || state.user?.id || 'admin';
+  return `orders:${uid}`;
+}
+
+function getCachedOrders() {
+  const cached = ordersCache.get(getCacheKey());
+
+  if (!cached || cached.expiresAt <= Date.now()) {
+    ordersCache.delete(getCacheKey());
+    return null;
+  }
+
+  return cached.orders;
+}
+
+function setCachedOrders(orders) {
+  ordersCache.set(getCacheKey(), {
+    orders,
+    expiresAt: Date.now() + ORDERS_CACHE_TTL,
+  });
+}
+
+function clearOrdersCache() {
+  ordersCache.delete(getCacheKey());
+}
+
 function money(value) {
   const amount = Number(value || 0);
   return `৳${amount.toLocaleString('en-BD')}`;
 }
 
+function toMillis(value) {
+  if (!value) return 0;
+
+  if (typeof value.toMillis === 'function') {
+    return value.toMillis();
+  }
+
+  if (typeof value === 'number') {
+    return value;
+  }
+
+  if (typeof value === 'object') {
+    if (value._seconds) return value._seconds * 1000;
+    if (value.seconds) return value.seconds * 1000;
+  }
+
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 function dateText(value) {
   if (!value) return 'তারিখ নেই';
 
-  let dateValue = value;
+  const timestamp = toMillis(value);
+  if (!timestamp) return 'তারিখ নেই';
 
-  if (typeof value === 'object') {
-    if (typeof value.toDate === 'function') {
-      dateValue = value.toDate();
-    } else if (value._seconds) {
-      dateValue = new Date(value._seconds * 1000);
-    } else if (value.seconds) {
-      dateValue = new Date(value.seconds * 1000);
-    }
-  }
-
-  const date = new Date(dateValue);
-
-  if (Number.isNaN(date.getTime())) return 'তারিখ নেই';
-
-  return date.toLocaleString('bn-BD', {
+  return new Date(timestamp).toLocaleString('bn-BD', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -158,7 +198,9 @@ function openOrderDetails(order) {
     detailRow('Order Date', dateText(order.createdAt)),
     h('h4', {}, 'Products'),
     itemList,
-    h('div', { class: 'order-detail-total' },
+    h(
+      'div',
+      { class: 'order-detail-total' },
       detailRow('Subtotal', money(order.subtotal)),
       detailRow('Delivery Charge', money(order.deliveryCharge)),
       detailRow('Total', money(orderTotal(order)))
@@ -186,10 +228,16 @@ export async function renderOrders(el) {
   };
 
   let orders = [];
+  let loading = false;
 
   const count = h('span', { class: 'muted' });
+  const cacheInfo = h('span', {
+    class: 'muted sm',
+  });
+
   const filters = h('div', { class: 'chips filters' });
   const results = h('div', {});
+
   const search = h('input', {
     type: 'search',
     class: 'search',
@@ -200,9 +248,24 @@ export async function renderOrders(el) {
     },
   });
 
+  const refreshButton = h(
+    'button',
+    {
+      class: 'btn btn-secondary icon-only',
+      type: 'button',
+      title: 'Refresh',
+      'aria-label': 'Refresh',
+      onclick: () => loadOrders(true),
+    },
+    icon('refresh')
+  );
+
   function visibleOrders() {
     return orders.filter((order) => {
-      if (filterState.source !== 'all' && order.source !== filterState.source) {
+      if (
+        filterState.source !== 'all' &&
+        order.source !== filterState.source
+      ) {
         return false;
       }
 
@@ -214,7 +277,10 @@ export async function renderOrders(el) {
         customerPhone(order),
         order.customer?.email,
         order.sku,
-      ].filter(Boolean).join(' ').toLowerCase();
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
 
       return searchable.includes(filterState.search);
     });
@@ -299,33 +365,71 @@ export async function renderOrders(el) {
             'div',
             { class: 'empty' },
             icon('receipt'),
-            h('p', {}, orders.length ? 'এই ফিল্টারে কোনো অর্ডার নেই।' : 'এখনো কোনো অর্ডার পাওয়া যায়নি।')
+            h(
+              'p',
+              {},
+              orders.length
+                ? 'এই ফিল্টারে কোনো অর্ডার নেই।'
+                : 'এখনো কোনো অর্ডার পাওয়া যায়নি।'
+            )
           )
     );
   }
 
-  async function loadOrders(showToast = false) {
+  async function loadOrders(forceRefresh = false) {
+    if (loading) return;
+
+    // Refresh না হলে ৩০ মিনিটের cache ব্যবহার হবে।
+    if (!forceRefresh) {
+      const cached = getCachedOrders();
+
+      if (cached) {
+        orders = cached;
+        cacheInfo.textContent = 'Cached · ৩০ মিনিট';
+        draw();
+        return;
+      }
+    }
+
+    loading = true;
+    refreshButton.disabled = true;
+    refreshButton.title = 'Loading...';
+
     try {
-      const query = filterState.source === 'all'
-        ? '/orders'
-        : `/orders?source=${encodeURIComponent(filterState.source)}`;
+      // সব source একবারে আনা হবে।
+      // Source filter browser-এ হবে, ফলে প্রতিটি filter-এ নতুন Firestore read লাগবে না।
+      const response = await api('/orders');
 
-      const response = await api(query);
+      orders = Array.isArray(response.orders)
+        ? response.orders
+        : [];
 
-      orders = Array.isArray(response.orders) ? response.orders : [];
+      setCachedOrders(orders);
 
+      cacheInfo.textContent = 'সর্বশেষ data';
       draw();
 
-      if (showToast) {
-        toast('অর্ডার আপডেট হয়েছে', 'success');
+      if (forceRefresh) {
+        toast('অর্ডার নতুন করে লোড হয়েছে', 'success');
       }
     } catch (error) {
       setChildren(
         results,
-        h('div', { class: 'empty' }, icon('alert-circle'), h('p', {}, error.message))
+        h(
+          'div',
+          { class: 'empty' },
+          icon('alert-circle'),
+          h('p', {}, error.message)
+        )
       );
 
-      if (showToast) toast(error.message, 'error');
+      if (forceRefresh) {
+        toast(error.message, 'error');
+      }
+    } finally {
+      loading = false;
+      refreshButton.disabled = false;
+      refreshButton.title = 'Refresh';
     }
   }
 
@@ -334,18 +438,14 @@ export async function renderOrders(el) {
     h(
       'div',
       { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Orders'), count),
       h(
-        'button',
-        {
-          class: 'btn btn-secondary icon-only',
-          type: 'button',
-          title: 'Refresh',
-          'aria-label': 'Refresh',
-          onclick: () => loadOrders(true),
-        },
-        icon('refresh')
-      )
+        'div',
+        {},
+        h('h1', {}, 'Orders'),
+        count,
+        cacheInfo
+      ),
+      refreshButton
     ),
     h('div', { class: 'toolbar' }, search),
     filters,
