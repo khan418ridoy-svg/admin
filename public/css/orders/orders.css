@@ -1,0 +1,122 @@
+
+/* Orders page */
+.order-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.order-detail-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.order-detail-row strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.order-detail-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-detail-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.order-detail-item > div {
+  min-width: 0;
+}
+
+.order-detail-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.order-detail-total .order-detail-row:last-child {
+  border-bottom: 0;
+  font-size: 16px;
+}
+
+.order-detail h4 {
+  margin: 8px 0 0;
+}
+
+.filters {
+  margin: 14px 0;
+}
+
+.chip-pick {
+  padding: 7px 13px;
+  cursor: pointer;
+  color: var(--text-2);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.chip-pick:hover {
+  background: var(--surface-2);
+}
+
+.chip-pick.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.m-only {
+  display: block;
+}
+
+@media (min-width: 760px) {
+  .m-only {
+    display: none;
+  }
+
+  .dt-head {
+    display: grid;
+  }
+
+  .dt-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2.5fr) 1fr 1.5fr 1fr 1fr 24px;
+  }
+
+  .dt .desk {
+    display: block;
+  }
+
+  .modal {
+    width: min(620px, calc(100% - 32px));
+    max-height: 85vh;
+    border-radius: 18px;
+    margin: auto;
+  }
+
+  .modal-overlay {
+    align-items: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .order-detail-item {
+    flex-direction: column;
+  }
+
+  .order-detail-item > strong {
+    align-self: flex-end;
+  }
+}
