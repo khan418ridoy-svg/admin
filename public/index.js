@@ -28,6 +28,7 @@ const STYLES = [
   '/css/product/product.css',
   '/css/dashboard/dashboard.css',
   '/css/stock/stock.css',
+  '/css/orders/orders.css',
   '/css/responsive.css',
 ];
 
