@@ -34,6 +34,17 @@ const SOURCE_LABELS = {
   pos: 'POS',
 };
 
+const STATUS_CLASSES = {
+  pending: 'status-pending',
+  confirmed: 'status-confirmed',
+  processing: 'status-processing',
+  shipped: 'status-shipped',
+  delivered: 'status-delivered',
+  cancelled: 'status-cancelled',
+  returned: 'status-returned',
+  exchange: 'status-exchange',
+};
+
 const ORDERS_CACHE_TTL = 30 * 60 * 1000;
 const ordersCache = new Map();
 
@@ -121,6 +132,14 @@ function customerPhone(order) {
   );
 }
 
+function customerAddress(order) {
+  return (
+    order.customer?.address ||
+    order.address ||
+    'ঠিকানা পাওয়া যায়নি'
+  );
+}
+
 function orderTotal(order) {
   return order.total ?? order.grandTotal ?? order.amount ?? 0;
 }
@@ -134,6 +153,21 @@ function statusLabel(status) {
   return STATUS_LABELS[key] || key;
 }
 
+function statusClass(status) {
+  const key = String(status || 'pending').toLowerCase();
+  return STATUS_CLASSES[key] || 'status-pending';
+}
+
+function statusBadge(status) {
+  return h(
+    'span',
+    {
+      class: `badge order-status-badge ${statusClass(status)}`,
+    },
+    statusLabel(status)
+  );
+}
+
 function sourceLabel(source) {
   const key = String(source || '').toLowerCase();
   return SOURCE_LABELS[key] || key || 'Unknown';
@@ -144,8 +178,240 @@ function detailRow(label, value) {
     'div',
     { class: 'order-detail-row' },
     h('span', { class: 'muted' }, label),
-    h('strong', {}, value == null || value === '' ? '—' : String(value))
+    h(
+      'strong',
+      {},
+      value == null || value === '' ? '—' : String(value)
+    )
   );
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char]);
+}
+
+function printCourierReceipt(order) {
+  const items = orderItems(order);
+  const subtotal = Number(order.subtotal ?? 0);
+  const delivery = Number(order.deliveryCharge ?? 0);
+  const total = Number(orderTotal(order));
+
+  const itemRows = items.map((item, index) => {
+    const name = item.name || item.title || `Product ${index + 1}`;
+    const qty = Number(item.qty || item.quantity || 1);
+    const price = Number(item.price || item.unitPrice || 0);
+    const lineTotal = Number(item.lineTotal ?? price * qty);
+
+    const variant = [
+      item.color ? `রং: ${item.color}` : '',
+      item.size ? `সাইজ: ${item.size}` : '',
+      item.variantLabel || '',
+    ].filter(Boolean).join(' / ');
+
+    return `
+      <tr>
+        <td>
+          ${escapeHtml(name)}
+          ${variant ? `<small>${escapeHtml(variant)}</small>` : ''}
+          ${item.productSku ? `<small>SKU: ${escapeHtml(item.productSku)}</small>` : ''}
+        </td>
+        <td>${qty}</td>
+        <td>${money(price)}</td>
+        <td>${money(lineTotal)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const printWindow = window.open('', '_blank', 'width=800,height=900');
+
+  if (!printWindow) {
+    toast('Print window খুলতে পারেনি। Browser popup অনুমতি দিন।', 'error');
+    return;
+  }
+
+  const html = `
+    <!doctype html>
+    <html lang="bn">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Courier Receipt - ${escapeHtml(order.id)}</title>
+      <style>
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          padding: 24px;
+          color: #111;
+          font-family: Arial, "Noto Sans Bengali", sans-serif;
+          font-size: 13px;
+        }
+        .receipt {
+          width: 100%;
+          max-width: 720px;
+          margin: auto;
+        }
+        h1 { margin: 0 0 5px; font-size: 24px; }
+        h2 { margin: 0 0 18px; font-size: 17px; }
+        .muted { color: #555; }
+        .top, .bottom {
+          display: flex;
+          justify-content: space-between;
+          gap: 16px;
+        }
+        .section {
+          margin-top: 18px;
+          padding-top: 12px;
+          border-top: 1px solid #bbb;
+        }
+        .section h3 {
+          margin: 0 0 10px;
+          font-size: 15px;
+        }
+        .info {
+          line-height: 1.8;
+          overflow-wrap: anywhere;
+        }
+        table {
+          width: 100%;
+          margin-top: 10px;
+          border-collapse: collapse;
+        }
+        th, td {
+          padding: 9px 6px;
+          border: 1px solid #bbb;
+          text-align: left;
+          vertical-align: top;
+        }
+        th { background: #eee; }
+        td small {
+          display: block;
+          margin-top: 4px;
+          color: #555;
+        }
+        .totals {
+          width: 280px;
+          margin: 15px 0 0 auto;
+        }
+        .total-row {
+          display: flex;
+          justify-content: space-between;
+          padding: 5px 0;
+        }
+        .grand {
+          border-top: 1px solid #222;
+          margin-top: 5px;
+          padding-top: 9px;
+          font-size: 17px;
+          font-weight: bold;
+        }
+        .cod {
+          margin-top: 18px;
+          padding: 13px;
+          border: 2px solid #111;
+          text-align: center;
+          font-size: 19px;
+          font-weight: bold;
+        }
+        .footer {
+          margin-top: 25px;
+          text-align: center;
+          color: #555;
+        }
+        @media print {
+          body { padding: 8mm; }
+          @page { margin: 8mm; }
+        }
+      </style>
+    </head>
+    <body>
+      <main class="receipt">
+        <div class="top">
+          <div>
+            <h1>Nishat Fashion</h1>
+            <div class="muted">Courier Delivery Receipt</div>
+          </div>
+          <div class="info">
+            <strong>Order ID:</strong> ${escapeHtml(order.id)}<br>
+            <strong>Date:</strong> ${escapeHtml(dateText(order.createdAt))}<br>
+            <strong>Status:</strong> ${escapeHtml(statusLabel(order.status))}
+          </div>
+        </div>
+
+        <section class="section">
+          <h3>Customer Information</h3>
+          <div class="info">
+            <strong>Name:</strong> ${escapeHtml(customerName(order))}<br>
+            <strong>Phone:</strong> ${escapeHtml(customerPhone(order))}<br>
+            <strong>Address:</strong> ${escapeHtml(customerAddress(order))}
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>Product Details</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Qty</th>
+                <th>Price</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemRows || '<tr><td colspan="4">No product information</td></tr>'}
+            </tbody>
+          </table>
+        </section>
+
+        <div class="totals">
+          <div class="total-row">
+            <span>Subtotal</span>
+            <strong>${money(subtotal)}</strong>
+          </div>
+          <div class="total-row">
+            <span>Delivery Charge</span>
+            <strong>${money(delivery)}</strong>
+          </div>
+          <div class="total-row grand">
+            <span>COD Amount</span>
+            <strong>${money(total)}</strong>
+          </div>
+        </div>
+
+        ${order.note || order.customerNote ? `
+          <section class="section">
+            <h3>Note</h3>
+            <div>${escapeHtml(order.note || order.customerNote)}</div>
+          </section>
+        ` : ''}
+
+        <div class="cod">
+          Courier থেকে সংগ্রহযোগ্য টাকা: ${money(total)}
+        </div>
+
+        <div class="footer">
+          Thank you · Nishat Fashion
+        </div>
+      </main>
+      <script>
+        window.onload = () => {
+          window.focus();
+          window.print();
+        };
+      </script>
+    </body>
+    </html>
+  `;
+
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
 }
 
 function openOrderDetails(order, onUpdated) {
@@ -167,7 +433,7 @@ function openOrderDetails(order, onUpdated) {
                 'div',
                 { class: 'muted sm' },
                 [
-                  item.sku ? `SKU: ${item.sku}` : '',
+                  item.productSku || item.sku ? `SKU: ${item.productSku || item.sku}` : '',
                   item.color ? `রং: ${item.color}` : '',
                   item.size ? `সাইজ: ${item.size}` : '',
                   item.variantLabel || '',
@@ -184,7 +450,7 @@ function openOrderDetails(order, onUpdated) {
       )
     : h('div', { class: 'empty' }, 'এই অর্ডারে কোনো পণ্য পাওয়া যায়নি।');
 
-  const currentStatus = String(order.status || 'pending').toLowerCase();
+  let currentStatus = String(order.status || 'pending').toLowerCase();
 
   const statusSelect = h(
     'select',
@@ -199,6 +465,12 @@ function openOrderDetails(order, onUpdated) {
         label
       )
     )
+  );
+
+  const statusText = h(
+    'strong',
+    {},
+    statusLabel(currentStatus)
   );
 
   const saveButton = h(
@@ -235,18 +507,19 @@ function openOrderDetails(order, onUpdated) {
             throw new Error('Status update সফল হয়নি।');
           }
 
-          // বর্তমান local order object update।
           order.status = newStatus;
 
           if (response.order?.updatedAt) {
             order.updatedAt = response.order.updatedAt;
           }
 
-          // Cache-এর ভেতরের একই order update করা।
+          currentStatus = newStatus;
+
           onUpdated(order);
 
-          statusText.textContent = statusLabel(newStatus);
-          statusSelect.value = newStatus;
+          setChildren(statusText, statusLabel(newStatus));
+          statusText.className = `order-status-text ${statusClass(newStatus)}`;
+
           toast('Order status update হয়েছে', 'success');
         } catch (error) {
           toast(error.message || 'Status update ব্যর্থ হয়েছে।', 'error');
@@ -259,11 +532,7 @@ function openOrderDetails(order, onUpdated) {
     'Save Status'
   );
 
-  const statusText = h(
-    'strong',
-    {},
-    statusLabel(currentStatus)
-  );
+  statusText.className = `order-status-text ${statusClass(currentStatus)}`;
 
   const body = h(
     'div',
@@ -278,7 +547,9 @@ function openOrderDetails(order, onUpdated) {
       h('span', { class: 'muted' }, 'Current Status'),
       statusText
     ),
-    h('div', { class: 'order-status-control' },
+    h(
+      'div',
+      { class: 'order-status-control' },
       h('label', {}, 'Change Order Status'),
       statusSelect,
       saveButton
@@ -291,11 +562,9 @@ function openOrderDetails(order, onUpdated) {
       { class: 'order-detail-total' },
       detailRow('Subtotal', money(order.subtotal)),
       detailRow('Delivery Charge', money(order.deliveryCharge)),
-      detailRow('Total', money(orderTotal(order)))
+      detailRow('Total / COD', money(orderTotal(order)))
     ),
-    order.address || order.customer?.address
-      ? detailRow('Address', order.address || order.customer?.address)
-      : null,
+    detailRow('Address', customerAddress(order)),
     order.note || order.customerNote
       ? detailRow('Note', order.note || order.customerNote)
       : null
@@ -304,6 +573,18 @@ function openOrderDetails(order, onUpdated) {
   openModal({
     title: 'Order Details',
     body,
+    footer: () => [
+      h(
+        'button',
+        {
+          class: 'btn btn-secondary',
+          type: 'button',
+          onclick: () => printCourierReceipt(order),
+        },
+        icon('printer'),
+        ' Print Courier Receipt'
+      ),
+    ],
   });
 }
 
@@ -312,6 +593,7 @@ export async function renderOrders(el) {
 
   const filterState = {
     source: 'all',
+    status: 'all',
     search: '',
   };
 
@@ -320,8 +602,25 @@ export async function renderOrders(el) {
 
   const count = h('span', { class: 'muted' });
   const cacheInfo = h('span', { class: 'muted sm' });
-  const filters = h('div', { class: 'chips filters' });
+  const filters = h('div', { class: 'orders-filter-bar' });
+  const sourceFilters = h('div', { class: 'chips filters' });
   const results = h('div', {});
+
+  const statusFilter = h(
+    'select',
+    {
+      class: 'input order-status-filter',
+      'aria-label': 'Filter by status',
+      onchange: (event) => {
+        filterState.status = event.target.value;
+        draw();
+      },
+    },
+    h('option', { value: 'all', selected: true }, 'All Status'),
+    ...STATUSES.map(([value, label]) =>
+      h('option', { value }, label)
+    )
+  );
 
   const search = h('input', {
     type: 'search',
@@ -354,6 +653,13 @@ export async function renderOrders(el) {
         return false;
       }
 
+      if (
+        filterState.status !== 'all' &&
+        String(order.status || 'pending').toLowerCase() !== filterState.status
+      ) {
+        return false;
+      }
+
       if (!filterState.search) return true;
 
       const searchable = [
@@ -380,7 +686,6 @@ export async function renderOrders(el) {
       orders[index] = updatedOrder;
     }
 
-    // নতুন Firestore list read ছাড়াই cache update।
     setCachedOrders(orders);
     draw();
   }
@@ -415,8 +720,7 @@ export async function renderOrders(el) {
     {
       label: 'Status',
       desk: true,
-      render: (order) =>
-        h('span', { class: 'badge badge-off' }, statusLabel(order.status)),
+      render: (order) => statusBadge(order.status),
     },
     {
       label: 'Total',
@@ -434,7 +738,7 @@ export async function renderOrders(el) {
     count.textContent = `${filtered.length} টি অর্ডার`;
 
     setChildren(
-      filters,
+      sourceFilters,
       ...SOURCES.map(([key, label]) =>
         h(
           'button',
@@ -547,6 +851,17 @@ export async function renderOrders(el) {
     h('div', { class: 'toolbar' }, search),
     filters,
     results
+  );
+
+  setChildren(
+    filters,
+    sourceFilters,
+    h(
+      'label',
+      { class: 'order-status-filter-wrap' },
+      h('span', {}, 'Status:'),
+      statusFilter
+    )
   );
 
   await loadOrders();
