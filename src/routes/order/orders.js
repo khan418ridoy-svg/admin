@@ -11,6 +11,17 @@ const ALLOWED_SOURCES = new Set([
   'pos',
 ]);
 
+const ALLOWED_STATUSES = new Set([
+  'pending',
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'returned',
+  'exchange',
+]);
+
 function normalizeSource(order = {}) {
   const source =
     order.source ||
@@ -30,6 +41,11 @@ function toMillis(value) {
 
   if (typeof value === 'number') {
     return value;
+  }
+
+  if (typeof value === 'object') {
+    if (value._seconds) return value._seconds * 1000;
+    if (value.seconds) return value.seconds * 1000;
   }
 
   const parsed = Date.parse(value);
@@ -64,7 +80,7 @@ router.get('/', async (req, res, next) => {
       });
     }
 
-    // অপ্রয়োজনীয় বড় Firestore read এড়াতে সীমা রাখা হয়েছে।
+    // সর্বোচ্চ ২০০টি order document read।
     const snapshot = await db
       .collection('orders')
       .limit(200)
@@ -94,10 +110,87 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+// PATCH /api/orders/:orderId/status
+// শুধু নির্দিষ্ট order-এর status update করবে।
+router.patch('/:orderId/status', async (req, res, next) => {
+  try {
+    const orderId = String(
+      req.params.orderId || ''
+    ).trim();
+
+    const status = String(
+      req.body?.status || ''
+    ).trim().toLowerCase();
+
+    if (!orderId) {
+      return res.status(400).json({
+        error: 'Order ID প্রয়োজন।',
+      });
+    }
+
+    if (!ALLOWED_STATUSES.has(status)) {
+      return res.status(400).json({
+        error: 'Order status সঠিক নয়।',
+        allowedStatuses: [...ALLOWED_STATUSES],
+      });
+    }
+
+    const orderRef = db
+      .collection('orders')
+      .doc(orderId);
+
+    const updatedAt = new Date();
+
+    const result = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(orderRef);
+
+      if (!snapshot.exists) {
+        return {
+          notFound: true,
+        };
+      }
+
+      const currentData = snapshot.data() || {};
+
+      transaction.update(orderRef, {
+        status,
+        updatedAt,
+      });
+
+      return {
+        notFound: false,
+        order: {
+          id: snapshot.id,
+          ...currentData,
+          status,
+          updatedAt,
+          source: normalizeSource(currentData),
+        },
+      };
+    });
+
+    if (result.notFound) {
+      return res.status(404).json({
+        error: 'অর্ডার পাওয়া যায়নি।',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'অর্ডারের status সফলভাবে পরিবর্তন হয়েছে।',
+      order: result.order,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/orders/:orderId
 router.get('/:orderId', async (req, res, next) => {
   try {
-    const orderId = String(req.params.orderId || '').trim();
+    const orderId = String(
+      req.params.orderId || ''
+    ).trim();
 
     if (!orderId) {
       return res.status(400).json({
