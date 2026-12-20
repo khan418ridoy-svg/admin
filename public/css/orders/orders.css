@@ -1,5 +1,8 @@
 
-/* Orders page */
+/* =====================================
+   ORDERS PAGE
+===================================== */
+
 .order-detail {
   display: flex;
   flex-direction: column;
@@ -56,7 +59,77 @@
   margin: 8px 0 0;
 }
 
-/* Order status controls */
+/* =====================================
+   STATUS COLORS
+===================================== */
+
+.order-status-badge,
+.order-status-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.status-pending {
+  color: #946200 !important;
+  background: #fff4cc !important;
+  border-color: #f2d477 !important;
+}
+
+.status-confirmed {
+  color: #1554a5 !important;
+  background: #e6f0ff !important;
+  border-color: #b8d2fa !important;
+}
+
+.status-processing {
+  color: #6941a5 !important;
+  background: #f0e8ff !important;
+  border-color: #d5c1fa !important;
+}
+
+.status-shipped {
+  color: #a34b0b !important;
+  background: #fff0df !important;
+  border-color: #f5c99e !important;
+}
+
+.status-delivered {
+  color: #167342 !important;
+  background: #e1f6e9 !important;
+  border-color: #a9dfba !important;
+}
+
+.status-cancelled {
+  color: #b42318 !important;
+  background: #feeceb !important;
+  border-color: #f5b9b5 !important;
+}
+
+.status-returned {
+  color: #a12b51 !important;
+  background: #ffe8ef !important;
+  border-color: #f3bfd0 !important;
+}
+
+.status-exchange {
+  color: #075e68 !important;
+  background: #def6f5 !important;
+  border-color: #a5dfdc !important;
+}
+
+/* =====================================
+   STATUS UPDATE CONTROL
+===================================== */
+
 .order-status-control {
   display: flex;
   flex-direction: column;
@@ -110,9 +183,55 @@
   cursor: not-allowed;
 }
 
-.filters {
+/* =====================================
+   STATUS FILTER
+===================================== */
+
+.orders-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 14px 0;
 }
+
+.orders-filter-bar .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.order-status-filter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.order-status-filter {
+  min-width: 145px;
+  min-height: 40px;
+  padding: 8px 30px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.order-status-filter:focus {
+  border-color: var(--primary);
+}
+
+/* =====================================
+   SOURCE FILTER CHIPS
+===================================== */
 
 .chip-pick {
   padding: 7px 13px;
@@ -130,6 +249,10 @@
   border-color: var(--primary);
   color: var(--on-primary);
 }
+
+/* =====================================
+   TABLE
+===================================== */
 
 .m-only {
   display: block;
@@ -165,6 +288,26 @@
   }
 }
 
+/* =====================================
+   MOBILE
+===================================== */
+
+@media (max-width: 759px) {
+  .orders-filter-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .order-status-filter-wrap {
+    justify-content: space-between;
+  }
+
+  .order-status-filter {
+    flex: 1;
+    max-width: 220px;
+  }
+}
+
 @media (max-width: 480px) {
   .order-detail-item {
     flex-direction: column;
@@ -176,5 +319,10 @@
 
   .order-status-control {
     padding: 12px;
+  }
+
+  .order-status-badge {
+    font-size: 11px;
+    padding: 4px 8px;
   }
 }
