@@ -452,6 +452,27 @@ function openOrderDetails(order, onUpdated) {
 
   let currentStatus = String(order.status || 'pending').toLowerCase();
 
+    const isMessengerOrder =
+    String(order.channel?.type || '').trim().toLowerCase() ===
+    'facebook_messenger';
+
+  const messengerInboxButton = isMessengerOrder
+    ? h(
+        'button',
+        {
+          class: 'btn btn-secondary',
+          type: 'button',
+          onclick: (event) => {
+            openMessengerInbox(order, event.currentTarget);
+          },
+        },
+        icon('message-circle'),
+        ' Open Messenger Inbox'
+      )
+    : null;
+
+
+
   const statusSelect = h(
     'select',
     { class: 'input order-status-select' },
@@ -541,6 +562,7 @@ function openOrderDetails(order, onUpdated) {
     detailRow('Customer', customerName(order)),
     detailRow('Phone', customerPhone(order)),
     detailRow('Source', sourceLabel(order.source)),
+        messengerInboxButton,
     h(
       'div',
       { class: 'order-detail-row' },
@@ -587,6 +609,53 @@ function openOrderDetails(order, onUpdated) {
     ],
   });
 }
+
+async function openMessengerInbox(order, button) {
+  // API response আসার আগেই tab খুলে রাখি,
+  // যাতে browser popup block না করে।
+  const newTab = window.open('about:blank', '_blank');
+
+  if (!newTab) {
+    toast('নতুন tab খোলার অনুমতি দিন।', 'error');
+    return;
+  }
+
+  newTab.document.write('Messenger Inbox খোঁজা হচ্ছে…');
+  button.disabled = true;
+
+  try {
+    const response = await api(
+      `/orders/${encodeURIComponent(order.id)}/messenger-inbox`,
+      { method: 'POST' }
+    );
+
+    if (
+      !response.success ||
+      typeof response.inboxUrl !== 'string' ||
+      !response.inboxUrl.startsWith('https://business.facebook.com/')
+    ) {
+      throw new Error(response.error || 'Inbox link পাওয়া যায়নি।');
+    }
+
+    newTab.location.replace(response.inboxUrl);
+
+    toast(
+      response.conversationFound
+        ? 'Customer conversation খোলা হচ্ছে।'
+        : 'Page Inbox খোলা হচ্ছে।',
+      'success'
+    );
+  } catch (error) {
+    newTab.close();
+    toast(error.message || 'Messenger Inbox খুলতে সমস্যা হয়েছে।', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+
+
+
 
 export async function renderOrders(el) {
   setChildren(el, h('div', { class: 'skeleton' }, 'অর্ডার লোড হচ্ছে…'));
