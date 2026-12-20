@@ -69,7 +69,6 @@ async function notifyFacebookOrderStatus(order, status) {
     order.channel?.type || ''
   ).trim().toLowerCase();
 
-  // Messenger order ছাড়া অন্য কোনো channel-এ notification নয়।
   if (channelType !== 'facebook_messenger') {
     return {
       sent: false,
@@ -300,6 +299,128 @@ router.patch('/:orderId/status', async (req, res, next) => {
       order: result.order,
     });
   } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/orders/:orderId/messenger-inbox
+// শুধু Messenger order-এর নির্দিষ্ট conversation খুঁজবে।
+router.post('/:orderId/messenger-inbox', async (req, res, next) => {
+  try {
+    const orderId = String(
+      req.params.orderId || ''
+    ).trim();
+
+    if (!orderId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Order ID প্রয়োজন।',
+      });
+    }
+
+    const inboxUrl = process.env.FACE_ORDER_MESSENGER_INBOX_URL;
+    const secret = process.env.ORDER_STATUS_WEBHOOK_SECRET;
+
+    if (!inboxUrl || !secret) {
+      return res.status(503).json({
+        success: false,
+        error: 'Messenger Inbox service configure করা হয়নি।',
+      });
+    }
+
+    // Button click ছাড়া এই Firestore read হবে না।
+    const snapshot = await db
+      .collection('orders')
+      .doc(orderId)
+      .get();
+
+    if (!snapshot.exists) {
+      return res.status(404).json({
+        success: false,
+        error: 'অর্ডার পাওয়া যায়নি।',
+      });
+    }
+
+    const order = snapshot.data() || {};
+
+    const channelType = String(
+      order.channel?.type || ''
+    ).trim().toLowerCase();
+
+    if (channelType !== 'facebook_messenger') {
+      return res.status(400).json({
+        success: false,
+        error: 'এই অর্ডারটি Facebook Messenger-এর নয়।',
+      });
+    }
+
+    const pageId = String(order.pageId || '').trim();
+    const psid = String(order.channel?.senderId || '').trim();
+
+    if (!/^\d+$/.test(pageId) || !/^\d+$/.test(psid)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Messenger Page ID অথবা Customer ID পাওয়া যায়নি।',
+      });
+    }
+
+    const response = await fetch(inboxUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-order-status-secret': secret,
+      },
+      body: JSON.stringify({
+        pageId,
+        psid,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || result.success !== true) {
+      console.error('[ORDER MESSENGER INBOX]', {
+        orderId,
+        httpStatus: response.status,
+        reason: result.reason || 'service_rejected',
+      });
+
+      return res.status(502).json({
+        success: false,
+        error: 'Messenger Inbox link তৈরি করা যায়নি।',
+      });
+    }
+
+    if (
+      typeof result.inboxUrl !== 'string' ||
+      !result.inboxUrl.startsWith('https://business.facebook.com/')
+    ) {
+      return res.status(502).json({
+        success: false,
+        error: 'Facebook Inbox URL সঠিক নয়।',
+      });
+    }
+
+    return res.json({
+      success: true,
+      conversationFound: result.conversationFound === true,
+      inboxUrl: result.inboxUrl,
+      message: result.message || 'Inbox link তৈরি হয়েছে।',
+    });
+  } catch (error) {
+    console.error(
+      '[ORDER MESSENGER INBOX]',
+      error.message
+    );
+
+    if (error.name === 'TimeoutError') {
+      return res.status(504).json({
+        success: false,
+        error: 'Facebook Inbox service response দিতে দেরি করছে।',
+      });
+    }
+
     next(error);
   }
 });
