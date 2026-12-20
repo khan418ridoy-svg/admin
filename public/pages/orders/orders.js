@@ -14,16 +14,18 @@ const SOURCES = [
   ['pos', 'POS'],
 ];
 
-const STATUS_LABELS = {
-  pending: 'Pending',
-  confirmed: 'Confirmed',
-  processing: 'Processing',
-  shipped: 'Shipped',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-  returned: 'Returned',
-  exchange: 'Exchange',
-};
+const STATUSES = [
+  ['pending', 'Pending'],
+  ['confirmed', 'Confirmed'],
+  ['processing', 'Processing'],
+  ['shipped', 'Shipped'],
+  ['delivered', 'Delivered'],
+  ['cancelled', 'Cancelled'],
+  ['returned', 'Returned'],
+  ['exchange', 'Exchange'],
+];
+
+const STATUS_LABELS = Object.fromEntries(STATUSES);
 
 const SOURCE_LABELS = {
   facebook: 'Facebook',
@@ -32,8 +34,6 @@ const SOURCE_LABELS = {
   pos: 'POS',
 };
 
-// ৩০ মিনিটের in-memory cache.
-// Firestore-এ cache সংরক্ষণ করা হয় না।
 const ORDERS_CACHE_TTL = 30 * 60 * 1000;
 const ordersCache = new Map();
 
@@ -43,10 +43,11 @@ function getCacheKey() {
 }
 
 function getCachedOrders() {
-  const cached = ordersCache.get(getCacheKey());
+  const key = getCacheKey();
+  const cached = ordersCache.get(key);
 
   if (!cached || cached.expiresAt <= Date.now()) {
-    ordersCache.delete(getCacheKey());
+    ordersCache.delete(key);
     return null;
   }
 
@@ -58,10 +59,6 @@ function setCachedOrders(orders) {
     orders,
     expiresAt: Date.now() + ORDERS_CACHE_TTL,
   });
-}
-
-function clearOrdersCache() {
-  ordersCache.delete(getCacheKey());
 }
 
 function money(value) {
@@ -151,7 +148,7 @@ function detailRow(label, value) {
   );
 }
 
-function openOrderDetails(order) {
+function openOrderDetails(order, onUpdated) {
   const items = orderItems(order);
 
   const itemList = items.length
@@ -187,6 +184,87 @@ function openOrderDetails(order) {
       )
     : h('div', { class: 'empty' }, 'এই অর্ডারে কোনো পণ্য পাওয়া যায়নি।');
 
+  const currentStatus = String(order.status || 'pending').toLowerCase();
+
+  const statusSelect = h(
+    'select',
+    { class: 'input order-status-select' },
+    ...STATUSES.map(([value, label]) =>
+      h(
+        'option',
+        {
+          value,
+          selected: value === currentStatus,
+        },
+        label
+      )
+    )
+  );
+
+  const saveButton = h(
+    'button',
+    {
+      class: 'btn btn-primary',
+      type: 'button',
+      onclick: async () => {
+        const newStatus = statusSelect.value;
+
+        if (!STATUSES.some(([value]) => value === newStatus)) {
+          toast('সঠিক status নির্বাচন করুন।', 'error');
+          return;
+        }
+
+        if (newStatus === currentStatus) {
+          toast('কোনো পরিবর্তন করা হয়নি।', 'info');
+          return;
+        }
+
+        saveButton.disabled = true;
+        saveButton.textContent = 'Saving...';
+
+        try {
+          const response = await api(
+            `/orders/${encodeURIComponent(order.id)}/status`,
+            {
+              method: 'PATCH',
+              body: { status: newStatus },
+            }
+          );
+
+          if (!response.success) {
+            throw new Error('Status update সফল হয়নি।');
+          }
+
+          // বর্তমান local order object update।
+          order.status = newStatus;
+
+          if (response.order?.updatedAt) {
+            order.updatedAt = response.order.updatedAt;
+          }
+
+          // Cache-এর ভেতরের একই order update করা।
+          onUpdated(order);
+
+          statusText.textContent = statusLabel(newStatus);
+          statusSelect.value = newStatus;
+          toast('Order status update হয়েছে', 'success');
+        } catch (error) {
+          toast(error.message || 'Status update ব্যর্থ হয়েছে।', 'error');
+        } finally {
+          saveButton.disabled = false;
+          saveButton.textContent = 'Save Status';
+        }
+      },
+    },
+    'Save Status'
+  );
+
+  const statusText = h(
+    'strong',
+    {},
+    statusLabel(currentStatus)
+  );
+
   const body = h(
     'div',
     { class: 'order-detail' },
@@ -194,7 +272,17 @@ function openOrderDetails(order) {
     detailRow('Customer', customerName(order)),
     detailRow('Phone', customerPhone(order)),
     detailRow('Source', sourceLabel(order.source)),
-    detailRow('Status', statusLabel(order.status)),
+    h(
+      'div',
+      { class: 'order-detail-row' },
+      h('span', { class: 'muted' }, 'Current Status'),
+      statusText
+    ),
+    h('div', { class: 'order-status-control' },
+      h('label', {}, 'Change Order Status'),
+      statusSelect,
+      saveButton
+    ),
     detailRow('Order Date', dateText(order.createdAt)),
     h('h4', {}, 'Products'),
     itemList,
@@ -231,10 +319,7 @@ export async function renderOrders(el) {
   let loading = false;
 
   const count = h('span', { class: 'muted' });
-  const cacheInfo = h('span', {
-    class: 'muted sm',
-  });
-
+  const cacheInfo = h('span', { class: 'muted sm' });
   const filters = h('div', { class: 'chips filters' });
   const results = h('div', {});
 
@@ -284,6 +369,20 @@ export async function renderOrders(el) {
 
       return searchable.includes(filterState.search);
     });
+  }
+
+  function updateOrderCache(updatedOrder) {
+    const index = orders.findIndex(
+      (item) => item.id === updatedOrder.id
+    );
+
+    if (index !== -1) {
+      orders[index] = updatedOrder;
+    }
+
+    // নতুন Firestore list read ছাড়াই cache update।
+    setCachedOrders(orders);
+    draw();
   }
 
   const columns = [
@@ -359,7 +458,8 @@ export async function renderOrders(el) {
             columns,
             rows: filtered,
             gridCols: 'minmax(0, 2.5fr) 1fr 1.5fr 1fr 1fr 24px',
-            onRowClick: openOrderDetails,
+            onRowClick: (order) =>
+              openOrderDetails(order, updateOrderCache),
           })
         : h(
             'div',
@@ -379,7 +479,6 @@ export async function renderOrders(el) {
   async function loadOrders(forceRefresh = false) {
     if (loading) return;
 
-    // Refresh না হলে ৩০ মিনিটের cache ব্যবহার হবে।
     if (!forceRefresh) {
       const cached = getCachedOrders();
 
@@ -396,8 +495,6 @@ export async function renderOrders(el) {
     refreshButton.title = 'Loading...';
 
     try {
-      // সব source একবারে আনা হবে।
-      // Source filter browser-এ হবে, ফলে প্রতিটি filter-এ নতুন Firestore read লাগবে না।
       const response = await api('/orders');
 
       orders = Array.isArray(response.orders)
