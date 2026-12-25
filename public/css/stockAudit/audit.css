@@ -1,0 +1,82 @@
+
+.stock-audit-toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.stock-audit-filter {
+  min-width: 190px;
+}
+
+.stock-audit-list {
+  display: grid;
+  gap: 12px;
+}
+
+.stock-audit-card {
+  padding: 16px;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+
+.stock-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stock-audit-head strong {
+  overflow-wrap: anywhere;
+}
+
+.stock-audit-positive {
+  color: #16803c;
+  font-weight: 700;
+}
+
+.stock-audit-negative {
+  color: #c62828;
+  font-weight: 700;
+}
+
+.stock-audit-meta {
+  margin-top: 8px;
+  color: var(--muted, #667085);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.stock-audit-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface-soft, #f7f8fa);
+  font-size: 13px;
+}
+
+.stock-audit-date {
+  margin-top: 10px;
+  color: var(--muted, #667085);
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .stock-audit-toolbar {
+    display: grid;
+  }
+
+  .stock-audit-filter {
+    width: 100%;
+  }
+
+  .stock-audit-values {
+    gap: 8px 14px;
+  }
+}
