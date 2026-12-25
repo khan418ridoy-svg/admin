@@ -8,6 +8,11 @@ const ITEMS = [
   { href: '#/orders', label: 'Orders', icon: 'shopping-bag' },
   { href: '#/stock', label: 'Stock', icon: 'packages' },
   { href: '#/catalog', label: 'Catalog', icon: 'category-2' },
+  {
+    href: '#/stock-audit',
+    label: 'Stock Audit',
+    icon: 'clipboard-list',
+  },
 ];
 
 let routeHandler = null;
