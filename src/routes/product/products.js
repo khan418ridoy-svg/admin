@@ -56,13 +56,16 @@ r.get('/:id', ah(async (req, res) => {
 }));
 
 // Stock update: stock values + Modal খোলার সময়কার version
+// Stock update
 r.patch('/:id/stock', ah(async (req, res) => {
   const id = checkId(req.params.id);
 
   const item = await svc.updateStock(
     id,
     req.body?.stock,
-    req.body?.updatedAt
+    req.body?.updatedAt,
+    req.body?.reason,
+    req.user
   );
 
   res.json({ item });
