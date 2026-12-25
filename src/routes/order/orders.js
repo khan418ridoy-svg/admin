@@ -253,8 +253,11 @@ async function updateOrderStatusWithRestock({
       order.stockDeducted === true &&
       order.stockRestocked !== true;
 
-    const indexSnap = await transaction.get(indexRef);
-    const metaSnap = await transaction.get(metaRef);
+    let indexSnap = null;
+
+if (canRestock) {
+  indexSnap = await transaction.get(indexRef);
+}
 
     let groups = [];
     let productMap = new Map();
