@@ -32,6 +32,14 @@ export function openStockModal(item, onSaved) {
 
   const sum = h('span', { class: 'muted sm' });
 
+  const reasonInput = h('input', {
+    type: 'text',
+    class: 'input stock-reason',
+    maxlength: 160,
+    placeholder: 'স্টক পরিবর্তনের কারণ লিখুন',
+    required: true,
+  });
+
   const changed = () =>
     [...values].filter(
       ([id, value]) => value !== original.get(id)
@@ -57,6 +65,12 @@ export function openStockModal(item, onSaved) {
     footer: (close) => {
       saveBtn.onclick = async () => {
         const changes = changed();
+        const reason = reasonInput.value.trim();
+
+        if (reason.length < 3) {
+          toast('স্টক পরিবর্তনের কারণ লিখুন।', 'error');
+          return;
+        }
 
         if (
           !ready ||
@@ -78,6 +92,7 @@ export function openStockModal(item, onSaved) {
               body: {
                 stock,
                 updatedAt: expectedUpdatedAt,
+                reason,
               },
             }
           );
@@ -98,6 +113,7 @@ export function openStockModal(item, onSaved) {
       };
 
       return [
+         reasonInput,
         sum,
         h('span', { class: 'grow' }),
         h(
