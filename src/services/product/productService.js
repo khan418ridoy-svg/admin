@@ -19,6 +19,9 @@ const products = () => db.collection('products');
 const ts = () => FieldValue.serverTimestamp();
 const NOT_FOUND = 'Product পাওয়া যায়নি';
 
+const CONFLICT =
+  'এই Product অন্য জায়গা থেকে পরিবর্তন হয়েছে। আপনার পরিবর্তনগুলো কপি করে Refresh করে আবার Edit করুন।';
+
 const publicIds = (p) =>
   [
     ...(p.images || []),
@@ -147,6 +150,18 @@ export async function updateProduct(id, body, user) {
 
   const old = snap.data();
 
+  // Form খোলার সময়কার version যাচাই।
+  const currentUpdatedAt = old.updatedAt?.toMillis?.() ?? null;
+
+  if (
+    typeof body.updatedAt !== 'number' ||
+    !Number.isFinite(body.updatedAt) ||
+    currentUpdatedAt === null ||
+    body.updatedAt !== currentUpdatedAt
+  ) {
+    throw new HttpError(409, CONFLICT);
+  }
+
   const clean = await validateProduct(body, id);
   const variantIds = clean.variants.map((v) => v.id);
 
@@ -189,8 +204,8 @@ export async function updateProduct(id, body, user) {
 
   const batch = db.batch();
 
-  // Product পড়ার পর অন্য কেউ পরিবর্তন করলে
-  // পুরোনো ডেটা দিয়ে overwrite হতে দেবে না।
+  // Version check-এর পরেও অন্য কেউ product বদলালে
+  // Firestore এই batch commit করতে দেবে না।
   batch.update(ref, fields, {
     lastUpdateTime: snap.updateTime,
   });
@@ -233,17 +248,13 @@ export async function updateProduct(id, body, user) {
   try {
     await batch.commit();
   } catch (error) {
-    // Firestore FAILED_PRECONDITION
     if (
       error.code === 9 ||
       error.code === 'failed-precondition'
     ) {
       touched();
 
-      throw new HttpError(
-        409,
-        'এই Product অন্য জায়গা থেকে পরিবর্তন হয়েছে। Refresh করে আবার Edit করুন।'
-      );
+      throw new HttpError(409, CONFLICT);
     }
 
     throw error;
