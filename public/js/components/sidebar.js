@@ -110,16 +110,19 @@ export function buildShell(root, user) {
   }
 
   routeHandler = () => {
-    links.forEach((a) =>
-      a.classList.toggle(
-        'active',
-        location.hash.startsWith(a.getAttribute('href'))
-      )
+  const currentHash = location.hash.split('?')[0].replace(/\/$/, '');
+
+  links.forEach((a) => {
+    const href = a.getAttribute('href');
+
+    a.classList.toggle(
+      'active',
+      currentHash === href || currentHash.startsWith(`${href}/`)
     );
+  });
 
-    close();
-  };
-
+  close();
+};
   document.addEventListener('route', routeHandler);
 
   return main;
