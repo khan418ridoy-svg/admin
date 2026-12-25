@@ -16,6 +16,7 @@ import { registerOrdersRoutes } from './pages/orders/index.js';
 
 import { resetCatalog } from './pages/catalog/store.js';
 import { resetProductStores } from './pages/product/store.js';
+import { registerStockAuditRoutes } from './pages/stockAudit/index.js';
 
 const STYLES = [
   'https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&display=swap',
@@ -30,6 +31,7 @@ const STYLES = [
   '/css/stock/stock.css',
   '/css/orders/orders.css',
   '/css/responsive.css',
+  '/css/stockAudit/audit.css',
 ];
 
 const loadCss = (href) =>
@@ -58,6 +60,7 @@ async function boot() {
   registerDashboardRoutes();
   registerStockRoutes();
   registerOrdersRoutes();
+  registerStockAuditRoutes();
 
   onAuth(async (user) => {
     if (!user) {
