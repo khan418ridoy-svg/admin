@@ -12,6 +12,7 @@ import productRoutes from './src/routes/product/products.js';
 import ordersRoutes from './src/routes/order/orders.js';
 
 import { LOW_STOCK } from './src/services/product/productIndex.js';
+import stockAuditRoutes from './src/routes/stockAudit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -19,6 +20,7 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '200kb' }));
 
+app.use('/api/stock-audit', requireAuth, stockAuditRoutes);
 app.get('/health', (req, res) => res.send('ok'));
 
 // Public Firebase web config for login
