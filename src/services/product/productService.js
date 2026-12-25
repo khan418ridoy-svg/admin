@@ -407,7 +407,7 @@ export async function updateStock(
     }
 
     const indexSnap = await transaction.get(productIndex.ref);
-    const metaSnap = await transaction.get(metaRef);
+
 
     const d = snap.data();
 
