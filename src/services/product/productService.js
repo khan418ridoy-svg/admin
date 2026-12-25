@@ -346,12 +346,28 @@ export async function bulkStatus(ids, status) {
 
 // শুধু স্টক বদলানোর দ্রুত পথ।
 // expectedUpdatedAt দিয়ে Modal খোলার সময়কার Product version যাচাই হয়।
-export async function updateStock(id, input, expectedUpdatedAt) {
+
+export async function updateStock(
+  id,
+  input,
+  expectedUpdatedAt,
+  reason,
+  actor = {}
+) {
   if (
     typeof expectedUpdatedAt !== 'number' ||
     !Number.isFinite(expectedUpdatedAt)
   ) {
     throw new HttpError(409, STOCK_CONFLICT);
+  }
+
+  reason = String(reason || '').trim();
+
+  if (reason.length < 3 || reason.length > 160) {
+    throw new HttpError(
+      400,
+      'Stock পরিবর্তনের কারণ ৩ থেকে ১৬০ অক্ষরের মধ্যে লিখুন।'
+    );
   }
 
   const entries = Object.entries(
@@ -362,36 +378,42 @@ export async function updateStock(id, input, expectedUpdatedAt) {
     throw new HttpError(400, 'কোনো পরিবর্তন নেই');
   }
 
-  for (const [k, v] of entries) {
+  for (const [key, value] of entries) {
     if (
-      !/^v[a-z0-9]{5,12}$/.test(k) ||
-      !Number.isInteger(Number(v)) ||
-      Number(v) < 0 ||
-      Number(v) > 100000
+      !/^v[a-z0-9]{5,12}$/.test(key) ||
+      !Number.isInteger(Number(value)) ||
+      Number(value) < 0 ||
+      Number(value) > 100000
     ) {
       throw new HttpError(400, 'স্টকের মান ঠিক নয়');
     }
   }
 
   const map = new Map(
-    entries.map(([k, v]) => [k, Number(v)])
+    entries.map(([key, value]) => [key, Number(value)])
   );
 
   await productIndex.ensure();
 
   const ref = products().doc(id);
+  const metaRef = db.collection('meta').doc('products');
 
-  const item = await db.runTransaction(async (t) => {
-    const snap = await t.get(ref);
+  const item = await db.runTransaction(async (transaction) => {
+    // READS
+    const snap = await transaction.get(ref);
 
     if (!snap.exists) {
       throw new HttpError(404, NOT_FOUND);
     }
 
-    const d = snap.data();
-    const currentUpdatedAt = d.updatedAt?.toMillis?.() ?? null;
+    const indexSnap = await transaction.get(productIndex.ref);
+    const metaSnap = await transaction.get(metaRef);
 
-    // Modal খোলার পর Product বদলে গেলে পুরোনো stock Save হবে না।
+    const d = snap.data();
+
+    const currentUpdatedAt =
+      d.updatedAt?.toMillis?.() ?? null;
+
     if (
       currentUpdatedAt === null ||
       currentUpdatedAt !== expectedUpdatedAt
@@ -399,27 +421,58 @@ export async function updateStock(id, input, expectedUpdatedAt) {
       throw new HttpError(409, STOCK_CONFLICT);
     }
 
-    for (const k of map.keys()) {
-      if (!d.variants.some((v) => v.id === k)) {
+    for (const key of map.keys()) {
+      if (!d.variants.some((v) => v.id === key)) {
         throw new HttpError(400, 'variant পাওয়া যায়নি');
       }
     }
 
-    const variants = d.variants.map((v) =>
-      map.has(v.id)
-        ? { ...v, stock: map.get(v.id) }
-        : v
-    );
+    const audit = [];
+
+    const variants = d.variants.map((variant) => {
+      if (!map.has(variant.id)) return variant;
+
+      const oldStock = Number(variant.stock || 0);
+      const newStock = map.get(variant.id);
+
+      if (oldStock === newStock) return variant;
+
+      audit.push({
+        productId: id,
+        productName: d.name,
+        sku: d.sku,
+        variantId: variant.id,
+        variantSku: variant.sku,
+        color: variant.color,
+        size: variant.size,
+        oldStock,
+        delta: newStock - oldStock,
+        newStock,
+      });
+
+      return {
+        ...variant,
+        stock: newStock,
+      };
+    });
+
+    if (!audit.length) {
+      throw new HttpError(400, 'স্টকে কোনো পরিবর্তন নেই');
+    }
 
     const totalStock = variants.reduce(
-      (n, v) => n + v.stock,
+      (sum, variant) => sum + Number(variant.stock || 0),
       0
     );
 
-    t.update(ref, {
+    const updatedAt = ts();
+    const now = Date.now();
+
+    // WRITES
+    transaction.update(ref, {
       variants,
       totalStock,
-      updatedAt: ts(),
+      updatedAt,
     });
 
     const next = buildIndexItem({
@@ -428,18 +481,52 @@ export async function updateStock(id, input, expectedUpdatedAt) {
       totalStock,
     });
 
-    t.update(
-      productIndex.ref,
-      new FieldPath('items', id),
-      next,
-      'updatedAt',
-      Date.now()
+    if (indexSnap.exists) {
+      transaction.update(
+        productIndex.ref,
+        new FieldPath('items', id),
+        next,
+        'updatedAt',
+        now
+      );
+    }
+
+    // Bot cache invalidation
+    transaction.set(
+      metaRef,
+      {
+        version: now,
+        updatedAt: ts(),
+      },
+      { merge: true }
     );
+
+    for (const entry of audit) {
+      const auditRef = db.collection('stock_audit').doc();
+
+      transaction.create(auditRef, {
+        ...entry,
+        reason,
+        source: 'admin_manual',
+
+        actor: {
+          type: actor.role || 'staff',
+          id: actor.uid || '',
+          email: actor.email || '',
+        },
+
+        createdAt: ts(),
+        createdAtMs: now,
+      });
+    }
 
     return next;
   });
 
   productIndex.invalidate();
 
-  return { id, ...item };
+  return {
+    id,
+    ...item,
+  };
 }
