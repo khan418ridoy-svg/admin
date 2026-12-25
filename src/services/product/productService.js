@@ -1,3 +1,4 @@
+
 import { db, FieldValue, FieldPath } from '../../config/firebase.js';
 import { destroyImage, destroyFolder } from '../../config/cloudinary.js';
 import { HttpError } from '../../utils/validators.js';
@@ -21,6 +22,9 @@ const NOT_FOUND = 'Product পাওয়া যায়নি';
 
 const CONFLICT =
   'এই Product অন্য জায়গা থেকে পরিবর্তন হয়েছে। আপনার পরিবর্তনগুলো কপি করে Refresh করে আবার Edit করুন।';
+
+const STOCK_CONFLICT =
+  'এই Product-এর স্টক অন্য Admin পরিবর্তন করেছেন। আপনার দেওয়া স্টক সংরক্ষিত হয়নি। Modal বন্ধ করে আবার Stock খুলে নতুন স্টক দিন।';
 
 const publicIds = (p) =>
   [
@@ -341,7 +345,15 @@ export async function bulkStatus(ids, status) {
 }
 
 // শুধু স্টক বদলানোর দ্রুত পথ।
-export async function updateStock(id, input) {
+// expectedUpdatedAt দিয়ে Modal খোলার সময়কার Product version যাচাই হয়।
+export async function updateStock(id, input, expectedUpdatedAt) {
+  if (
+    typeof expectedUpdatedAt !== 'number' ||
+    !Number.isFinite(expectedUpdatedAt)
+  ) {
+    throw new HttpError(409, STOCK_CONFLICT);
+  }
+
   const entries = Object.entries(
     input && typeof input === 'object' ? input : {}
   );
@@ -377,6 +389,15 @@ export async function updateStock(id, input) {
     }
 
     const d = snap.data();
+    const currentUpdatedAt = d.updatedAt?.toMillis?.() ?? null;
+
+    // Modal খোলার পর Product বদলে গেলে পুরোনো stock Save হবে না।
+    if (
+      currentUpdatedAt === null ||
+      currentUpdatedAt !== expectedUpdatedAt
+    ) {
+      throw new HttpError(409, STOCK_CONFLICT);
+    }
 
     for (const k of map.keys()) {
       if (!d.variants.some((v) => v.id === k)) {
